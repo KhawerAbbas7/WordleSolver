@@ -145,15 +145,35 @@ footer a:hover{text-decoration:underline}
 <script>
 // ── Data ──────────────────────────────────────────────────────────────
 let WORDS = [];               // flat array of 5-letter words
+let STARTER = [];             // default suggestions: unique letters, most vowels first
 let wordsLoaded = false;
+
+const VOWELS = 'aeiou';
+const countVowels = w => { let n = 0; for (const ch of w) if (VOWELS.includes(ch)) n++; return n; };
+const noRepeats = w => new Set(w).size === w.length;
+// Common letters (most→least) so recognizable words edge out obscure ones with equal vowels.
+const COMMON = 'etaoinshrdlucmfwypvbgkjqxz';
+const commonScore = w => { let n = 0; for (const ch of w) n += 26 - COMMON.indexOf(ch); return n; };
+// Hand-picked strong openers that cover many common letters; shown first.
+const OPENERS = ['adieu','audio','arise','raise','irate','later','alert','atone','oaten','stare','slate','least','notes'];
+const OPENER_RANK = Object.fromEntries(OPENERS.map((w, i) => [w, i]));
+
 const loadWords = async () => {
   try {
     const res = await fetch('fiveLetterWords.json', {cache:'force-cache'});
     const obj = await res.json();
     WORDS = Object.keys(obj);
+    STARTER = WORDS.filter(noRepeats).sort((a, b) => {
+      const ra = OPENER_RANK[a], rb = OPENER_RANK[b];
+      if (ra !== undefined || rb !== undefined) {
+        if (ra === undefined) return 1;
+        if (rb === undefined) return -1;
+        return ra - rb;
+      }
+      return countVowels(b) - countVowels(a) || commonScore(b) - commonScore(a) || a.localeCompare(b);
+    });
     wordsLoaded = true;
-    document.getElementById('count').textContent = WORDS.length;
-    document.getElementById('empty').classList.remove('visible');
+    renderResults();
   } catch { document.getElementById('empty').textContent = 'Failed to load dictionary'; document.getElementById('empty').classList.add('visible'); }
 };
 loadWords();
@@ -176,7 +196,7 @@ for (let r = 0; r < GRID_ROWS; r++) {
     tile.addEventListener('input', onTileInput);
     tile.addEventListener('click', onTileClick);
     tile.addEventListener('keydown', onTileKey);
-    tile.addEventListener('focus', () => tile.select());
+    tile.addEventListener('focus', () => { if (tile.value) tile.select(); });
     row.appendChild(tile);
     tiles.push(tile);
   }
@@ -223,17 +243,24 @@ const emptyEl = document.getElementById('empty');
 const countEl = document.getElementById('count');
 let allMatches = [];
 let renderedCount = 0;
-const BATCH = 48; // render in chunks
+const BATCH = 48;   // render in chunks
+const CAP = 240;    // never build more than this many rows; count still shows the true total
 
 function renderResults() {
   if (!wordsLoaded) return;
-  const constraints = buildConstraints();
-  allMatches = WORDS.filter(w => matches(w, constraints));
-  countEl.textContent = allMatches.length;
+  let list;
+  if (tiles.every(t => !t.value)) {
+    list = STARTER;                     // no constraints yet → unique-letter, vowel-rich words
+  } else {
+    const constraints = buildConstraints();
+    list = WORDS.filter(w => matches(w, constraints));
+  }
+  allMatches = list.length > CAP ? list.slice(0, CAP) : list;
+  countEl.textContent = list.length > CAP ? `${CAP} of ${list.length}` : list.length;
 
   listEl.innerHTML = '';
   renderedCount = 0;
-  emptyEl.classList.toggle('visible', allMatches.length === 0);
+  emptyEl.classList.toggle('visible', list.length === 0);
   renderBatch();
 }
 
@@ -304,12 +331,7 @@ function updateTileAria(t) {
 document.getElementById('clearBtn').addEventListener('click', () => {
   tiles.forEach(t => { t.value = ''; t.dataset.state = '0'; updateTileAria(t); });
   tiles[0].focus();
-  countEl.textContent = WORDS.length;
-  listEl.innerHTML = '';
-  renderedCount = 0;
-  emptyEl.classList.remove('visible');
-  allMatches = WORDS;
-  renderBatch();
+  renderResults();
 });
 
 // ── Copy + Toast ──────────────────────────────────────────────────────
@@ -333,7 +355,16 @@ function copyWord(word, btn) {
 
 // ── Init ──────────────────────────────────────────────────────────────
 tiles[0].focus();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    reloaded = true;
+    location.reload();               // a newer worker took over → show fresh HTML once
+  });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 </script>
 </body>
 </html>
