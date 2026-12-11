@@ -3,148 +3,319 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Wordle Helper — Khawer Abbas Qaisrani</title>
+<title>Wordle Helper</title>
+<link rel="preload" as="font" crossorigin href="https://fonts.gstatic.com/s/jetbrainsmono/v23/tDbY2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKk.woff2" />
+<link rel="preload" as="font" crossorigin href="https://fonts.gstatic.com/s/ibmplexsans/v19/zYXgKVElMYYaJe8bpLHnCwDKjQ.woff2" />
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#121213" />
 <style>
-body{background:#121213;color:#fff;font-family:'Clear Sans',Arial,sans-serif;display:flex;flex-direction:column;align-items:center;padding:1rem;margin:0}
-h1{margin-top:.5rem;font-size:1.8rem}h2{margin:0;color:#bbb;font-weight:400}
-#grid{display:flex;flex-direction:column;gap:8px;margin-top:1rem}
-.wordle-row{display:grid;grid-template-columns:repeat(5,60px);gap:10px}
-.wordle-row input{width:60px;height:60px;text-align:center;font-size:1.8rem;font-weight:bold;background-color:#3a3a3c;border:none;color:#fff;text-transform:uppercase;border-radius:6px;cursor:pointer;transition:all .2s}
-.wordle-row input.state-0{background-color:#3a3a3c}
-.wordle-row input.state-1{background-color:#b59f3b;color:#000}
-.wordle-row input.state-2{background-color:#538d4e;color:#fff}
-.wordle-row input:focus{outline:2px solid #8ab4f8}
-#output{margin-top:2rem;width:100%;max-width:850px;overflow-x:auto;padding:10px;background:#1b1b1c;border-radius:10px;box-sizing:border-box}
-table{border-collapse:collapse;width:100%;min-width:600px}
-thead th{background:#292929;padding:10px;font-weight:bold;border-bottom:2px solid #555;text-align:center}
-tbody td{padding:8px;text-align:center;border-bottom:1px solid #333}
-.word-box{display:flex;align-items:center;justify-content:space-between;background:#2a2a2a;padding:5px 8px;border-radius:6px;font-family:monospace;font-size:1.1rem}
-.word-box button{background:#444;color:#fff;border:none;cursor:pointer;font-size:.9rem;padding:2px 6px;border-radius:4px;transition:background .2s}
-.word-box button:hover{background:#666}
-.word-box button.copied{background:#4caf50!important}
-button#clearBtn{background:#333;color:#fff;border:none;padding:8px 16px;border-radius:6px;margin-top:10px;font-size:1rem;cursor:pointer}
-button#clearBtn:hover{background:#555}
-footer{margin-top:1.2rem;font-size:.9rem;color:#aaa;text-align:center}
-footer a{color:#8ab4f8;text-decoration:none}
+:root{
+  --bg:#121213;--tile:#3a3a3c;--green:#538d4e;--yellow:#b59f3b;
+  --text:#fff;--muted:#8a8a8c;--focus:#8ab4f8;--surface:#1e1e1f;--border:#3a3a3c;
+  --mono:'JetBrains Mono','Fira Code',monospace;--sans:'IBM Plex Sans',system-ui,sans-serif;
+  --gap:clamp(6px,1.2vw,10px);--tile-size:clamp(52px,12vw,72px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{font-size:100%;-webkit-text-size-adjust:100%}
+body{
+  min-height:100dvh;background:var(--bg);color:var(--text);
+  font-family:var(--sans);line-height:1.5;
+  display:grid;place-items:center;padding:clamp(1rem,3vh,2rem) clamp(1rem,4vw,2rem);
+}
+#app{width:100%;max-width:720px;display:grid;gap:clamp(1rem,2.5vh,1.5rem)}
+
+/* Header */
+header{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+h1{font-family:var(--mono);font-size:clamp(1.25rem,3vw,1.75rem);font-weight:700;letter-spacing:-0.02em}
+#clearBtn{
+  font-family:var(--sans);font-size:.9rem;font-weight:500;
+  background:var(--tile);color:var(--text);border:none;border-radius:8px;
+  padding:.6rem 1rem;cursor:pointer;transition:background .15s;
+  -webkit-tap-highlight-color:transparent;
+}
+#clearBtn:active,#clearBtn:focus-visible{background:var(--border);outline:none}
+#clearBtn:focus-visible{box-shadow:0 0 0 2px var(--focus)}
+
+/* Grid — the hero */
+#grid{display:grid;grid-template-rows:repeat(6,1fr);gap:var(--gap);justify-content:center}
+.row{display:grid;grid-template-columns:repeat(5,1fr);gap:var(--gap)}
+.tile{
+  width:var(--tile-size);height:var(--tile-size);min-width:0;
+  background:var(--tile);border:none;border-radius:6px;
+  font-family:var(--mono);font-size:calc(var(--tile-size)*0.55);font-weight:700;
+  color:var(--text);text-transform:uppercase;text-align:center;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;
+  transition:background .12s,color .12s,transform .08s;
+}
+.tile:empty::before{content:'';display:inline-block;height:100%;vertical-align:middle}
+.tile:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.tile[data-state="1"]{background:var(--yellow);color:#000}
+.tile[data-state="2"]{background:var(--green);color:#fff}
+.tile[data-state="0"]:not(:empty){background:var(--tile);color:var(--text)}
+.tile:active{transform:scale(0.96)}
+
+/* Results */
+#results{
+  background:var(--surface);border:1px solid var(--border);border-radius:12px;
+  overflow:hidden;min-height:120px;
+}
+#resultsHeader{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:clamp(.75rem,2vw,1rem);border-bottom:1px solid var(--border);
+  font-size:clamp(.85rem,1.8vw,1rem);color:var(--muted);
+}
+#count{font-family:var(--mono);font-weight:600;color:var(--text)}
+#list{
+  display:grid;grid-template-columns:repeat(6,1fr);gap:0;
+  overflow-y:auto;max-height:60vh;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+}
+@media (max-width:640px){#list{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:400px){#list{grid-template-columns:repeat(2,1fr)}}
+.word{
+  display:flex;align-items:center;justify-content:center;gap:.5rem;
+  padding:.6rem .5rem;font-family:var(--mono);font-size:clamp(.8rem,1.6vw,.95rem);
+  font-weight:600;background:transparent;border:none;color:var(--text);
+  cursor:pointer;transition:background .1s;-webkit-tap-highlight-color:transparent;
+  border-top:1px solid var(--border);border-right:1px solid var(--border);
+}
+.word:nth-child(6n){border-right:none}
+@media (max-width:640px){.word:nth-child(6n){border-right:1px solid var(--border)}.word:nth-child(3n){border-right:none}}
+@media (max-width:400px){.word:nth-child(3n){border-right:1px solid var(--border)}.word:nth-child(2n){border-right:none}}
+.word:last-child{border-bottom:none}
+.word:focus-visible{background:var(--tile);outline:2px solid var(--focus);outline-offset:-2px;z-index:1}
+.word.copied{background:var(--green);color:#000}
+.word .copyBtn{
+  display:flex;align-items:center;justify-content:center;width:28px;height:28px;
+  background:var(--tile);border:none;border-radius:6px;
+  font-size:.7rem;color:var(--muted);cursor:pointer;flex-shrink:0;
+  transition:background .1s,color .1s;
+}
+.word:focus-within .copyBtn,.word:hover .copyBtn{background:var(--border);color:var(--text)}
+.word.copied .copyBtn{background:#3d7a3d;color:#fff}
+
+/* Empty state */
+#empty{display:none;padding:2rem;text-align:center;color:var(--muted);font-size:.95rem}
+#empty.visible{display:block}
+
+/* Footer */
+footer{text-align:center;font-size:.8rem;color:var(--muted);padding-top:.5rem}
+footer a{color:var(--focus);text-decoration:none}
 footer a:hover{text-decoration:underline}
-@media(max-width:700px){
-.wordle-row{grid-template-columns:repeat(5,1fr);gap:6px}
-.wordle-row input{width:100%;height:55px;font-size:1.5rem}
-#output{padding:6px;font-size:.9rem}
-.word-box{font-size:1rem;padding:4px 6px}
+
+/* Toast */
+#toast{
+  position:fixed;bottom:clamp(1rem,3vh,2rem);left:50%;transform:translateX(-50%) translateY(100px);
+  background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  padding:.75rem 1.25rem;font-size:.9rem;font-family:var(--sans);
+  box-shadow:0 10px 30px rgba(0,0,0,.4);opacity:0;pointer-events:none;
+  transition:transform .25s cubic-bezier(.2,.8,.2,1),opacity .2s;z-index:100;
+}
+#toast.show{transform:translateX(-50%) translateY(0);opacity:1;pointer-events:auto}
+
+/* Reduced motion */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none !important;animation:none !important}
 }
 </style>
 </head>
 <body>
-<h1>Wordle Helper</h1>
-<h2>by Khawer Abbas Qaisrani</h2>
-<button id="clearBtn">Clear</button>
-<div id="grid"></div>
-<div id="output">Loading dictionary...</div>
-<footer>Created by <a href="https://khawi.vercel.app" target="_blank">Khawer Abbas Qaisrani</a></footer>
+<div id="app">
+  <header>
+    <h1>Wordle Helper</h1>
+    <button id="clearBtn" aria-label="Clear all entries">Clear</button>
+  </header>
+
+  <div id="grid" role="grid" aria-label="Wordle constraints grid"></div>
+
+  <section id="results" aria-live="polite" aria-label="Matching words">
+    <div id="resultsHeader">
+      <span>Matching words</span>
+      <span id="count">0</span>
+    </div>
+    <div id="list" role="list"></div>
+    <p id="empty">No matching words found</p>
+  </section>
+
+  <footer>by <a href="https://khawi.vercel.app" target="_blank" rel="noopener">Khawer Abbas Qaisrani</a></footer>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
 <script>
-const grid=document.getElementById('grid')
-const output=document.getElementById('output')
-const clearBtn=document.getElementById('clearBtn')
-let allWords=[]
-for(let r=0;r<6;r++){
-  const row=document.createElement('div')
-  row.className='wordle-row'
-  for(let c=0;c<5;c++){
-    const i=document.createElement('input')
-    i.maxLength=1
-    i.dataset.state='0'
-    i.classList.add('state-0')
-    row.appendChild(i)
+// ── Data ──────────────────────────────────────────────────────────────
+let WORDS = [];               // flat array of 5-letter words
+let wordsLoaded = false;
+const loadWords = async () => {
+  try {
+    const res = await fetch('fiveLetterWords.json', {cache:'force-cache'});
+    const obj = await res.json();
+    WORDS = Object.keys(obj);
+    wordsLoaded = true;
+    document.getElementById('count').textContent = WORDS.length;
+    document.getElementById('empty').classList.remove('visible');
+  } catch { document.getElementById('empty').textContent = 'Failed to load dictionary'; document.getElementById('empty').classList.add('visible'); }
+};
+loadWords();
+
+// ── Grid ──────────────────────────────────────────────────────────────
+const GRID_ROWS = 6, GRID_COLS = 5;
+const gridEl = document.getElementById('grid');
+const tiles = []; // flat array [row*5 + col] -> HTMLInputElement
+
+for (let r = 0; r < GRID_ROWS; r++) {
+  const row = document.createElement('div');
+  row.className = 'row'; row.setAttribute('role','row');
+  for (let c = 0; c < GRID_COLS; c++) {
+    const tile = document.createElement('button');
+    tile.type = 'button'; tile.className = 'tile';
+    tile.dataset.state = '0'; tile.dataset.pos = `${r},${c}`;
+    tile.setAttribute('role','gridcell'); tile.setAttribute('aria-label',`Row ${r+1}, column ${c+1}, empty`);
+    tile.addEventListener('click', onTileClick);
+    tile.addEventListener('keydown', onTileKey);
+    row.appendChild(tile);
+    tiles.push(tile);
   }
-  grid.appendChild(row)
-}
-async function loadWords(){
-  const res=await fetch('https://raw.githubusercontent.com/tabatkins/wordle-list/main/words')
-  const txt=await res.text()
-  allWords=txt.split('\n').map(w=>w.trim().toLowerCase()).filter(w=>w.length===5)
-  output.textContent=`Loaded ${allWords.length} words`
+  gridEl.appendChild(row);
 }
 
-function getInputs(){return [...document.querySelectorAll('#grid input')]}
+// ── Filtering (debounced) ─────────────────────────────────────────────
+let filterTimer = 0;
+const filterWords = () => {
+  clearTimeout(filterTimer);
+  filterTimer = setTimeout(renderResults, 80);
+};
 
-function buildConstraints(){
-  const inputs=getInputs(),greens=Array(5).fill(null),yellows=[],grays=new Set()
-  inputs.forEach((i,idx)=>{
-    const v=i.value.toLowerCase(),s=+i.dataset.state,pos=idx%5
-    if(!/[a-z]/.test(v))return
-    if(s===2)greens[pos]=v
-    else if(s===1)yellows.push({char:v,pos})
-    else grays.add(v)
-  })
-  const present=new Set();greens.forEach(g=>g&&present.add(g));yellows.forEach(y=>present.add(y.char))
-  const effGrays=new Set([...grays].filter(ch=>!present.has(ch)))
-  return{greens,yellows,effGrays}
+function buildConstraints() {
+  const greens = Array(GRID_COLS).fill(null);
+  const yellows = []; // [{char, pos}]
+  const grays = new Set();
+
+  tiles.forEach(t => {
+    const ch = t.textContent.toLowerCase();
+    if (!ch) return;
+    const state = +t.dataset.state;
+    const [, c] = t.dataset.pos.split(',').map(Number);
+    if (state === 2) greens[c] = ch;
+    else if (state === 1) yellows.push({char:ch, pos:c});
+    else grays.add(ch);
+  });
+
+  const present = new Set([...greens.filter(Boolean), ...yellows.map(y=>y.char)]);
+  const effGrays = new Set([...grays].filter(ch => !present.has(ch)));
+  return {greens, yellows, effGrays};
 }
 
-function matches(w,greens,yellows,effGrays){
-  for(const g of effGrays)if(w.includes(g))return false
-  for(let i=0;i<5;i++)if(greens[i]&&w[i]!==greens[i])return false
-  for(const{char,pos}of yellows){if(!w.includes(char)||w[pos]===char)return false}
-  return true
+function matches(word, {greens, yellows, effGrays}) {
+  for (const g of effGrays) if (word.includes(g)) return false;
+  for (let i = 0; i < GRID_COLS; i++) if (greens[i] && word[i] !== greens[i]) return false;
+  for (const {char, pos} of yellows) if (!word.includes(char) || word[pos] === char) return false;
+  return true;
 }
 
-function filterWords(){
-  if(!allWords.length)return
-  const{greens,yellows,effGrays}=buildConstraints()
-  const words=allWords.filter(w=>matches(w,greens,yellows,effGrays))
-  render(words.slice(0,120))
+// ── Results rendering (virtualized via IntersectionObserver) ──────────
+const listEl = document.getElementById('list');
+const emptyEl = document.getElementById('empty');
+const countEl = document.getElementById('count');
+let allMatches = [];
+let renderedCount = 0;
+const BATCH = 48; // render in chunks
+
+function renderResults() {
+  if (!wordsLoaded) return;
+  const constraints = buildConstraints();
+  allMatches = WORDS.filter(w => matches(w, constraints));
+  countEl.textContent = allMatches.length;
+
+  listEl.innerHTML = '';
+  renderedCount = 0;
+  emptyEl.classList.toggle('visible', allMatches.length === 0);
+  renderBatch();
 }
 
-function render(words){
-  if(!words.length){output.innerHTML="<p style='text-align:center;'>No matching words found.</p>";return}
-  const cols=6
-  let html=`<table><thead><tr><th colspan="${cols}">Matching Words (${words.length})</th></tr></thead><tbody><tr>`
-  words.forEach((w,i)=>{
-    html+=`<td><div class="word-box"><span>${w.toUpperCase()}</span><button onclick="copyWord(this,'${w}')">📋</button></div></td>`
-    if((i+1)%cols===0&&i!==words.length-1)html+='</tr><tr>'
-  })
-  const remainder=words.length%cols
-  if(remainder>0)for(let i=0;i<cols-remainder;i++)html+='<td></td>'
-  html+='</tr></tbody></table>'
-  output.innerHTML=html
+function renderBatch() {
+  const next = Math.min(renderedCount + BATCH, allMatches.length);
+  const frag = document.createDocumentFragment();
+
+  for (let i = renderedCount; i < next; i++) {
+    const w = allMatches[i];
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'word'; btn.role = 'listitem';
+    btn.dataset.word = w;
+    btn.innerHTML = `<span>${w.toUpperCase()}</span><button class="copyBtn" aria-label="Copy ${w}">📋</button>`;
+    btn.querySelector('.copyBtn').addEventListener('click', e => { e.stopPropagation(); copyWord(w, btn); });
+    btn.addEventListener('click', () => copyWord(w, btn));
+    frag.appendChild(btn);
+  }
+  listEl.appendChild(frag);
+  renderedCount = next;
+
+  if (renderedCount < allMatches.length) requestAnimationFrame(renderBatch);
 }
 
-window.copyWord=(btn,word)=>{
-  navigator.clipboard.writeText(word)
-  btn.classList.add('copied')
-  btn.innerText='✅'
-  setTimeout(()=>{btn.classList.remove('copied');btn.innerText='📋'},1e3)
+// ── Interactions ──────────────────────────────────────────────────────
+function onTileClick(e) {
+  const t = e.currentTarget;
+  if (!t.textContent) return;
+  t.dataset.state = (t.dataset.state === '2') ? '0' : String(+t.dataset.state + 1);
+  updateTileAria(t);
+  filterWords();
 }
 
-const inputs=document.querySelectorAll('#grid input')
-inputs.forEach((i,idx,arr)=>{
-  i.addEventListener('input',()=>{
-    const v=i.value.toUpperCase()
-    i.value=v[0]||''
-    if(v&&idx<arr.length-1)arr[idx+1].focus()
-    filterWords()
-  })
-  i.addEventListener('keydown',e=>{
-    if(e.key==='Backspace'&&!i.value&&idx>0)arr[idx-1].focus()
-  })
-  i.addEventListener('click',()=>{
-    if(!i.value)return
-    let s=+i.dataset.state
-    s=(s+1)%3
-    i.dataset.state=s
-    i.className='state-'+s
-    filterWords()
-  })
-})
-
-clearBtn.onclick=()=>{
-  inputs.forEach(i=>{i.value='';i.dataset.state='0';i.className='state-0'})
-  output.textContent='Cleared — start typing'
-  inputs[0].focus()
+function onTileKey(e) {
+  const t = e.currentTarget;
+  const idx = tiles.indexOf(t);
+  if (e.key === 'Backspace' && !t.textContent && idx > 0) {
+    tiles[idx-1].focus(); tiles[idx-1].textContent = ''; tiles[idx-1].dataset.state = '0'; updateTileAria(tiles[idx-1]); filterWords();
+  } else if (e.key.length === 1 && /[a-z]/i.test(e.key) && !t.textContent) {
+    t.textContent = e.key.toUpperCase(); t.dataset.state = '2'; updateTileAria(t);
+    if (idx < tiles.length - 1) tiles[idx+1].focus();
+    filterWords();
+  } else if (e.key === 'ArrowRight' && idx < tiles.length - 1) tiles[idx+1].focus();
+  else if (e.key === 'ArrowLeft' && idx > 0) tiles[idx-1].focus();
+  else if (e.key === 'ArrowDown' && idx + GRID_COLS < tiles.length) tiles[idx+GRID_COLS].focus();
+  else if (e.key === 'ArrowUp' && idx - GRID_COLS >= 0) tiles[idx-GRID_COLS].focus();
 }
 
-window.onload=()=>{loadWords();inputs[0].focus()}
+function updateTileAria(t) {
+  const state = +t.dataset.state;
+  const labels = ['gray (not in word)', 'yellow (wrong position)', 'green (correct position)'];
+  t.setAttribute('aria-label', `Row ${Math.floor(tiles.indexOf(t)/5)+1}, column ${tiles.indexOf(t)%5+1}, ${t.textContent||'empty'}, ${labels[state]}`);
+}
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  tiles.forEach(t => { t.textContent = ''; t.dataset.state = '0'; updateTileAria(t); });
+  tiles[0].focus();
+  countEl.textContent = WORDS.length;
+  listEl.innerHTML = '';
+  renderedCount = 0;
+  emptyEl.classList.remove('visible');
+  allMatches = WORDS;
+  renderBatch();
+});
+
+// ── Copy + Toast ──────────────────────────────────────────────────────
+const toastEl = document.getElementById('toast');
+let toastTimer = 0;
+
+function copyWord(word, btn) {
+  navigator.clipboard.writeText(word).then(() => {
+    btn.classList.add('copied');
+    btn.querySelector('.copyBtn').textContent = '✅';
+    clearTimeout(toastTimer);
+    toastEl.textContent = `Copied ${word.toUpperCase()}`;
+    toastEl.classList.add('show');
+    toastTimer = setTimeout(() => {
+      btn.classList.remove('copied');
+      btn.querySelector('.copyBtn').textContent = '📋';
+      toastEl.classList.remove('show');
+    }, 1200);
+  });
+}
+
+// ── Init ──────────────────────────────────────────────────────────────
+tiles[0].focus();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
