@@ -44,14 +44,14 @@ h1{font-family:var(--mono);font-size:clamp(1.25rem,3vw,1.75rem);font-weight:700;
   background:var(--tile);border:none;border-radius:6px;
   font-family:var(--mono);font-size:calc(var(--tile-size)*0.55);font-weight:700;
   color:var(--text);text-transform:uppercase;text-align:center;
+  padding:0;margin:0;-webkit-appearance:none;appearance:none;
   cursor:pointer;-webkit-tap-highlight-color:transparent;
+  caret-color:var(--text);
   transition:background .12s,color .12s,transform .08s;
 }
-.tile:empty::before{content:'';display:inline-block;height:100%;vertical-align:middle}
 .tile:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .tile[data-state="1"]{background:var(--yellow);color:#000}
 .tile[data-state="2"]{background:var(--green);color:#fff}
-.tile[data-state="0"]:not(:empty){background:var(--tile);color:var(--text)}
 .tile:active{transform:scale(0.96)}
 
 /* Results */
@@ -167,12 +167,16 @@ for (let r = 0; r < GRID_ROWS; r++) {
   const row = document.createElement('div');
   row.className = 'row'; row.setAttribute('role','row');
   for (let c = 0; c < GRID_COLS; c++) {
-    const tile = document.createElement('button');
-    tile.type = 'button'; tile.className = 'tile';
+    const tile = document.createElement('input');
+    tile.type = 'text'; tile.className = 'tile';
+    tile.maxLength = 1; tile.inputMode = 'latin';
+    tile.autocomplete = 'off'; tile.autocapitalize = 'characters'; tile.spellcheck = false;
     tile.dataset.state = '0'; tile.dataset.pos = `${r},${c}`;
     tile.setAttribute('role','gridcell'); tile.setAttribute('aria-label',`Row ${r+1}, column ${c+1}, empty`);
+    tile.addEventListener('input', onTileInput);
     tile.addEventListener('click', onTileClick);
     tile.addEventListener('keydown', onTileKey);
+    tile.addEventListener('focus', () => tile.select());
     row.appendChild(tile);
     tiles.push(tile);
   }
@@ -192,7 +196,7 @@ function buildConstraints() {
   const grays = new Set();
 
   tiles.forEach(t => {
-    const ch = t.textContent.toLowerCase();
+    const ch = t.value.toLowerCase();
     if (!ch) return;
     const state = +t.dataset.state;
     const [, c] = t.dataset.pos.split(',').map(Number);
@@ -239,13 +243,18 @@ function renderBatch() {
 
   for (let i = renderedCount; i < next; i++) {
     const w = allMatches[i];
-    const btn = document.createElement('button');
-    btn.type = 'button'; btn.className = 'word'; btn.role = 'listitem';
-    btn.dataset.word = w;
-    btn.innerHTML = `<span>${w.toUpperCase()}</span><button class="copyBtn" aria-label="Copy ${w}">📋</button>`;
-    btn.querySelector('.copyBtn').addEventListener('click', e => { e.stopPropagation(); copyWord(w, btn); });
-    btn.addEventListener('click', () => copyWord(w, btn));
-    frag.appendChild(btn);
+    const item = document.createElement('div');
+    item.className = 'word'; item.setAttribute('role', 'listitem');
+    item.dataset.word = w;
+    const label = document.createElement('span');
+    label.textContent = w.toUpperCase();
+    const copy = document.createElement('button');
+    copy.type = 'button'; copy.className = 'copyBtn';
+    copy.setAttribute('aria-label', `Copy ${w}`); copy.textContent = '📋';
+    copy.addEventListener('click', e => { e.stopPropagation(); copyWord(w, item); });
+    item.append(label, copy);
+    item.addEventListener('click', () => copyWord(w, item));
+    frag.appendChild(item);
   }
   listEl.appendChild(frag);
   renderedCount = next;
@@ -254,9 +263,19 @@ function renderBatch() {
 }
 
 // ── Interactions ──────────────────────────────────────────────────────
+function onTileInput(e) {
+  const t = e.currentTarget;
+  const idx = tiles.indexOf(t);
+  const v = t.value.toUpperCase().replace(/[^A-Z]/g, '');
+  t.value = v.slice(0, 1);
+  if (t.value && idx < tiles.length - 1) tiles[idx + 1].focus();
+  updateTileAria(t);
+  filterWords();
+}
+
 function onTileClick(e) {
   const t = e.currentTarget;
-  if (!t.textContent) return;
+  if (!t.value) return;
   t.dataset.state = (t.dataset.state === '2') ? '0' : String(+t.dataset.state + 1);
   updateTileAria(t);
   filterWords();
@@ -265,26 +284,25 @@ function onTileClick(e) {
 function onTileKey(e) {
   const t = e.currentTarget;
   const idx = tiles.indexOf(t);
-  if (e.key === 'Backspace' && !t.textContent && idx > 0) {
-    tiles[idx-1].focus(); tiles[idx-1].textContent = ''; tiles[idx-1].dataset.state = '0'; updateTileAria(tiles[idx-1]); filterWords();
-  } else if (e.key.length === 1 && /[a-z]/i.test(e.key) && !t.textContent) {
-    t.textContent = e.key.toUpperCase(); t.dataset.state = '2'; updateTileAria(t);
-    if (idx < tiles.length - 1) tiles[idx+1].focus();
-    filterWords();
-  } else if (e.key === 'ArrowRight' && idx < tiles.length - 1) tiles[idx+1].focus();
-  else if (e.key === 'ArrowLeft' && idx > 0) tiles[idx-1].focus();
-  else if (e.key === 'ArrowDown' && idx + GRID_COLS < tiles.length) tiles[idx+GRID_COLS].focus();
-  else if (e.key === 'ArrowUp' && idx - GRID_COLS >= 0) tiles[idx-GRID_COLS].focus();
+  if (e.key === 'Backspace' && !t.value && idx > 0) {
+    e.preventDefault();
+    const prev = tiles[idx - 1];
+    prev.focus(); prev.value = ''; prev.dataset.state = '0';
+    updateTileAria(prev); filterWords();
+  } else if (e.key === 'ArrowRight' && idx < tiles.length - 1) { e.preventDefault(); tiles[idx + 1].focus(); }
+  else if (e.key === 'ArrowLeft' && idx > 0) { e.preventDefault(); tiles[idx - 1].focus(); }
+  else if (e.key === 'ArrowDown' && idx + GRID_COLS < tiles.length) { e.preventDefault(); tiles[idx + GRID_COLS].focus(); }
+  else if (e.key === 'ArrowUp' && idx - GRID_COLS >= 0) { e.preventDefault(); tiles[idx - GRID_COLS].focus(); }
 }
 
 function updateTileAria(t) {
   const state = +t.dataset.state;
   const labels = ['gray (not in word)', 'yellow (wrong position)', 'green (correct position)'];
-  t.setAttribute('aria-label', `Row ${Math.floor(tiles.indexOf(t)/5)+1}, column ${tiles.indexOf(t)%5+1}, ${t.textContent||'empty'}, ${labels[state]}`);
+  t.setAttribute('aria-label', `Row ${Math.floor(tiles.indexOf(t)/5)+1}, column ${tiles.indexOf(t)%5+1}, ${t.value || 'empty'}, ${labels[state]}`);
 }
 
 document.getElementById('clearBtn').addEventListener('click', () => {
-  tiles.forEach(t => { t.textContent = ''; t.dataset.state = '0'; updateTileAria(t); });
+  tiles.forEach(t => { t.value = ''; t.dataset.state = '0'; updateTileAria(t); });
   tiles[0].focus();
   countEl.textContent = WORDS.length;
   listEl.innerHTML = '';
