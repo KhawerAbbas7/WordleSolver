@@ -47,6 +47,7 @@ h1{font-family:var(--mono);font-size:clamp(1.25rem,3vw,1.75rem);font-weight:700;
   padding:0;margin:0;-webkit-appearance:none;appearance:none;
   cursor:pointer;-webkit-tap-highlight-color:transparent;
   caret-color:var(--text);
+  touch-action:manipulation;user-select:none;-webkit-user-select:none;
   transition:background .12s,color .12s,transform .08s;
 }
 .tile:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -326,18 +327,48 @@ function renderBatch() {
 const menuEl = document.getElementById('tileMenu');
 let menuTile = null; // the tile the menu is open for
 
-function showMenu(tile, e) {
+function showMenu(tile, clientX, clientY) {
   if (!tile.value) return;
   menuTile = tile;
   const rect = tile.getBoundingClientRect();
   const gap = 8;
-  menuEl.style.left = `${rect.left + rect.width / 2}px`;
-  menuEl.style.top = `${rect.top - gap}px`;
-  menuEl.style.transform = 'translateX(-50%) translateY(-100%)';
+  
+  // Calculate ideal position (above tile, centered)
+  let left = rect.left + rect.width / 2;
+  let top = rect.top - gap;
+  
+  // Measure menu size (first show, measure, then position)
   menuEl.hidden = false;
-  // focus first button for keyboard users
+  menuEl.style.visibility = 'hidden';
+  menuEl.style.left = '0';
+  menuEl.style.top = '0';
+  menuEl.style.transform = 'none';
+  const menuRect = menuEl.getBoundingClientRect();
+  menuEl.style.visibility = '';
+  
+  // Clamp to viewport with 8px padding
+  const pad = 8;
+  const maxLeft = window.innerWidth - pad - menuRect.width;
+  const minLeft = pad;
+  left = Math.max(minLeft, Math.min(maxLeft, left));
+  
+  // If menu would go off top, show below tile instead
+  if (top - menuRect.height < pad) {
+    top = rect.bottom + gap;
+  }
+  // If still off bottom, clamp
+  const maxTop = window.innerHeight - pad - menuRect.height;
+  top = Math.min(maxTop, Math.max(pad, top));
+  
+  menuEl.style.left = `${left}px`;
+  menuEl.style.top = `${top}px`;
+  menuEl.style.transform = 'translateX(-50%) translateY(-100%)';
+  if (top > rect.top) {
+    // menu is below tile, flip transform
+    menuEl.style.transform = 'translateX(-50%) translateY(0)';
+  }
+  menuEl.hidden = false;
   menuEl.querySelector('button').focus();
-  e?.preventDefault();
 }
 
 function hideMenu() {
@@ -380,26 +411,20 @@ function onTileInput(e) {
 function onTileClick(e) {
   const t = e.currentTarget;
   if (!t.value) return;
-  // On touch, show menu; on desktop click, cycle (or also show menu — your call)
-  if (e.pointerType === 'touch' || e.type === 'touchstart') {
-    showMenu(t, e);
+  // Use click event with clientX/clientY for positioning
+  // On mobile, click fires after touchend; pointerType tells us the source
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+    e.preventDefault();
+    showMenu(t, e.clientX, e.clientY);
   } else {
-    // Desktop: quick cycle, but could also show menu. Let's show menu on right-click, cycle on left.
-    if (e.button === 2) { e.preventDefault(); showMenu(t, e); }
+    // Desktop: right-click opens menu, left-click cycles
+    if (e.button === 2) { e.preventDefault(); showMenu(t, e.clientX, e.clientY); }
     else { t.dataset.state = (t.dataset.state === '2') ? '0' : String(+t.dataset.state + 1); updateTileAria(t); filterWords(); }
   }
 }
 
-// Also handle long-press / contextmenu for mobile safety
-let touchTimer = 0;
-tiles.forEach(t => {
-  t.addEventListener('touchstart', e => {
-    if (!t.value) return;
-    touchTimer = setTimeout(() => { showMenu(t, e); }, 300);
-  }, {passive: true});
-  t.addEventListener('touchend', () => clearTimeout(touchTimer));
-  t.addEventListener('touchmove', () => clearTimeout(touchTimer));
-});
+// Prevent native context menu on tiles (stops Android copy/paste menu)
+tiles.forEach(t => t.addEventListener('contextmenu', e => e.preventDefault()));
 
 function onTileKey(e) {
   const t = e.currentTarget;
