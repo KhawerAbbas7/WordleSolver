@@ -164,7 +164,7 @@ footer a:hover{text-decoration:underline}
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-  <div id="tileMenu" class="tile-menu" role="menu" aria-label="Tile state" hidden>
+  <div id="tileMenu" class="tile-menu" role="menu" aria-label="Tile state" hidden style="display:none">
     <button type="button" role="menuitem" data-state="0" aria-label="Gray — not in word">
       <span class="swatch gray"></span> Gray
     </button>
@@ -339,6 +339,7 @@ function showMenu(tile, clientX, clientY) {
   
   // Measure menu size (first show, measure, then position)
   menuEl.hidden = false;
+  menuEl.style.display = 'flex';
   menuEl.style.visibility = 'hidden';
   menuEl.style.left = '0';
   menuEl.style.top = '0';
@@ -367,12 +368,12 @@ function showMenu(tile, clientX, clientY) {
     // menu is below tile, flip transform
     menuEl.style.transform = 'translateX(-50%) translateY(0)';
   }
-  menuEl.hidden = false;
   menuEl.querySelector('button').focus();
 }
 
 function hideMenu() {
   menuEl.hidden = true;
+  menuEl.style.display = 'none';
   menuTile = null;
 }
 
