@@ -113,6 +113,27 @@ footer a:hover{text-decoration:underline}
 }
 #toast.show{transform:translateX(-50%) translateY(0);opacity:1;pointer-events:auto}
 
+/* Tile state menu */
+.tile-menu{
+  position:fixed;display:flex;flex-direction:column;gap:2px;
+  background:var(--surface);border:1px solid var(--border);border-radius:8px;
+  padding:4px;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:200;
+  animation:menuIn .12s ease-out;
+}
+@keyframes menuIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.tile-menu button{
+  display:flex;align-items:center;gap:.5rem;padding:.4rem .7rem;
+  background:transparent;border:none;border-radius:6px;color:var(--text);
+  font-family:var(--sans);font-size:.85rem;font-weight:500;cursor:pointer;
+  white-space:nowrap;-webkit-tap-highlight-color:transparent;
+}
+.tile-menu button:active,.tile-menu button:focus-visible{background:var(--border);outline:none}
+.tile-menu button:focus-visible{box-shadow:0 0 0 2px var(--focus)}
+.tile-menu .swatch{width:12px;height:12px;border-radius:3px;flex-shrink:0}
+.tile-menu .swatch.gray{background:var(--tile)}
+.tile-menu .swatch.yellow{background:var(--yellow)}
+.tile-menu .swatch.green{background:var(--green)}
+
 /* Reduced motion */
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition:none !important;animation:none !important}
@@ -141,6 +162,18 @@ footer a:hover{text-decoration:underline}
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
+
+  <div id="tileMenu" class="tile-menu" role="menu" aria-label="Tile state" hidden>
+    <button type="button" role="menuitem" data-state="0" aria-label="Gray — not in word">
+      <span class="swatch gray"></span> Gray
+    </button>
+    <button type="button" role="menuitem" data-state="1" aria-label="Yellow — wrong position">
+      <span class="swatch yellow"></span> Yellow
+    </button>
+    <button type="button" role="menuitem" data-state="2" aria-label="Green — correct position">
+      <span class="swatch green"></span> Green
+    </button>
+  </div>
 
 <script>
 // ── Data ──────────────────────────────────────────────────────────────
@@ -289,6 +322,50 @@ function renderBatch() {
   if (renderedCount < allMatches.length) requestAnimationFrame(renderBatch);
 }
 
+// ── Tile state menu ─────────────────────────────────────────────────────
+const menuEl = document.getElementById('tileMenu');
+let menuTile = null; // the tile the menu is open for
+
+function showMenu(tile, e) {
+  if (!tile.value) return;
+  menuTile = tile;
+  const rect = tile.getBoundingClientRect();
+  const gap = 8;
+  menuEl.style.left = `${rect.left + rect.width / 2}px`;
+  menuEl.style.top = `${rect.top - gap}px`;
+  menuEl.style.transform = 'translateX(-50%) translateY(-100%)';
+  menuEl.hidden = false;
+  // focus first button for keyboard users
+  menuEl.querySelector('button').focus();
+  e?.preventDefault();
+}
+
+function hideMenu() {
+  menuEl.hidden = true;
+  menuTile = null;
+}
+
+function setTileState(state) {
+  if (!menuTile) return;
+  menuTile.dataset.state = String(state);
+  updateTileAria(menuTile);
+  filterWords();
+  hideMenu();
+}
+
+// Close menu on click outside
+document.addEventListener('click', e => {
+  if (!menuEl.hidden && !menuEl.contains(e.target) && !tiles.includes(e.target)) {
+    hideMenu();
+  }
+});
+
+// Menu button delegation
+menuEl.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-state]');
+  if (btn) setTileState(+btn.dataset.state);
+});
+
 // ── Interactions ──────────────────────────────────────────────────────
 function onTileInput(e) {
   const t = e.currentTarget;
@@ -303,10 +380,26 @@ function onTileInput(e) {
 function onTileClick(e) {
   const t = e.currentTarget;
   if (!t.value) return;
-  t.dataset.state = (t.dataset.state === '2') ? '0' : String(+t.dataset.state + 1);
-  updateTileAria(t);
-  filterWords();
+  // On touch, show menu; on desktop click, cycle (or also show menu — your call)
+  if (e.pointerType === 'touch' || e.type === 'touchstart') {
+    showMenu(t, e);
+  } else {
+    // Desktop: quick cycle, but could also show menu. Let's show menu on right-click, cycle on left.
+    if (e.button === 2) { e.preventDefault(); showMenu(t, e); }
+    else { t.dataset.state = (t.dataset.state === '2') ? '0' : String(+t.dataset.state + 1); updateTileAria(t); filterWords(); }
+  }
 }
+
+// Also handle long-press / contextmenu for mobile safety
+let touchTimer = 0;
+tiles.forEach(t => {
+  t.addEventListener('touchstart', e => {
+    if (!t.value) return;
+    touchTimer = setTimeout(() => { showMenu(t, e); }, 300);
+  }, {passive: true});
+  t.addEventListener('touchend', () => clearTimeout(touchTimer));
+  t.addEventListener('touchmove', () => clearTimeout(touchTimer));
+});
 
 function onTileKey(e) {
   const t = e.currentTarget;
